@@ -29,7 +29,7 @@ r2=""
 bed_file=""
 nthreads=8
 
-while getopts ":g:a:b:" opt; do
+while getopts ":g:a:b:t:" opt; do
   case $opt in
   g)
     echo "Assembly file is in $OPTARG" >&2
@@ -49,16 +49,6 @@ done
 
 # ---------------------------------------------
 
-# part 1 : run bowtie2 on the mate pair reads
-
-echo "Aligning Hi-C reads"
-
-# BT2_HOME=/data2/work/local/miniconda/envs/salsa/bin
-# step 1
-# $BT2_HOME/bowtie2-build $assembly genome_index -p 120 |& tee bt2_index.tmux.log
-# step 2
-# $BT2_HOME/bowtie2 --local -p 120 -x genome_index -U $r1,$r2 2>bt2.err.log | samtools sort --threads 120 -o aligned.bam
-
 # Part 1 : Run bwa-mem2
 #
 # Index the assembly
@@ -74,14 +64,9 @@ BWA_MEM_EXIT=$?
 
 # part 2 : run yahs
 
-echo "Runing YaHS"
+echo "Running YaHS"
 ${YAHS_DIR}/yahs $assembly aligned.bam |& tee yahs.tmux.log
 YAHS_EXIT=$?
-
-# Part 2.5: run QUAST in the background for the YAHS assembly
-
-# echo "Scaffolding done!
-# quast -o QUAST -t 16 yahs.out_scaffolds_final.fa &
 
 echo "Creating Hi-C heatmap"
 # Part 3 : Generate the HiC contact map
@@ -98,7 +83,7 @@ if [ $YAHS_EXIT -eq 0 ] && [ -f "$yahs_scaffold_bin_file" ] && [ -f "$yahs_scaff
 
   # Filter the juicer command output for the downstread command
   # this command uses a LOT of memory, so just a heads up - 400 GB
-  Juicer_cmd=$(grep 'JUICER_PRE CMD' out_JBAT.log | sed 's/JUICER_PRE CMD: //' | sed 's/\[I::main_pre\]//' | sed 's/Xmx36G/Xmx400G/') # Chang the memory of the last bit, i might have to re-evaluate this part.
+  Juicer_cmd=$(grep 'JUICER_PRE CMD' out_JBAT.log | sed 's/JUICER_PRE CMD: //' | sed 's/\[I::main_pre\]//' | sed 's/Xmx36G/Xmx400G/')
 
   # Run Juicer command
   if [ -n "$Juicer_cmd" ]; then
@@ -124,5 +109,3 @@ fi
 # (since we're using errorStrategy 'ignore' and want workflow to continue)
 exit 0
 
-# Example command, for gadus ogac
-# java -Xmx36G -jar ${juicer_tools} pre out_JBAT.txt out_JBAT.hic <(echo "assembly 606828627")
