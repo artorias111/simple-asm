@@ -18,7 +18,7 @@ process busco {
     -i ${genome_asm} \\
     -m geno \\
     -l ${params.busco_lineage} \\
-    -c ${task.cpus} \\
+    -c ${task.cpus}
     """
 }
 

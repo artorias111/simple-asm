@@ -6,6 +6,3 @@ results/*
 .vscode/
 .idea/
 
-# Rust specific git ignores
-**/target/
-**.rs.bk
