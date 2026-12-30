@@ -1,42 +1,90 @@
 # simple-asm
 
-A pipeline to assemble, filter, and scaffold genomes with HiFi + Hi-C reads. 
+A pipeline to assemble, filter, and scaffold genomes with PacBio HiFi + Hi-C reads.
 
-## Usage
-The parameters you need to fill in are in a custom config file. The template for the config file is `config_template`. Here's the easiest way to assemble a genome with `simple-asm`.  
+The default assembly pipeline for 4 researchers in two labs. An assembly takes about 2 days, down from about a week of running scripts by hand.
 
-Note: `nextflow.config` holds hardcoded paths to the tools and databases on the Polar2020 cluster. To run elsewhere, point these paths to your own installs.
+- Takes raw HiFi and Hi-C reads, gives you a scaffolded genome assembly and a Hi-C contact map.
+- Removes adapters and contaminants before scaffolding.
+- Runs QUAST and BUSCO after every step, so you can see what each step did to your assembly.
+- Already have an assembly? Run [only the metrics](#only-quast-and-busco).
 
-1. Copy, fill and modify `config_template`. Fill in the paths and id with single quotes. Get the taxid from ncbi (https://www.ncbi.nlm.nih.gov/datasets/taxonomy/tree/). Integers need not be filled in with quotes. 
-2. run with Nextflow, passing your config file with `-c config_template`.  
+## Workflow
 
-`nextflow run artorias111/simple-asm -c config_template`
+```mermaid
+flowchart TB
+    hifi[/HiFi reads/] --> hifiasm
+    hic[/Hi-C reads/] --> hifiasm
+    hifiasm["<b>Assemble</b><br/>hifiasm"] --> fcs["<b>Clean</b><br/>FCS-GX, FCS-adaptor"]
+    fcs --> yahs["<b>Scaffold</b><br/>bwa-mem2, YaHS"]
+    hic --> yahs
+    yahs --> asm[/scaffolded assembly/]
+    yahs --> map[/Hi-C contact map/]
+    hifiasm -.-> qc["<b>QC</b><br/>QUAST, BUSCO"]
+    fcs -.-> qc
+    yahs -.-> qc
+```
 
+## Quick start
 
-#### run only quast and busco for assembly directories
-You can use an existing assembly and run assembly metrics on them with the mode `qbu`, passed as a flag during run time. This doesn't need you to copy any config files or templates. you still need to provide an ID. Here's how you'd run the `qbu` mode: 
+1. Copy `config_template` and fill it in. Paths and the id need single quotes, integers don't.
+
+```groovy
+params {
+  hifi_reads = '/path/to/hifi_dir'   // directory with your .gz HiFi reads
+  hic1 = '/path/to/hic_R1.fastq.gz'
+  hic2 = '/path/to/hic_R2.fastq.gz'
+
+  id = 'my_fish'
+  taxid = 8030                       // from https://www.ncbi.nlm.nih.gov/datasets/taxonomy/tree/
+  nthreads = 18
+}
+```
+
+2. Run it with Nextflow.
+
+```shell
+nextflow run artorias111/simple-asm -c config_template
+```
+
+`nextflow.config` holds hardcoded paths to the tools and databases on our lab's cluster. To run elsewhere, point these paths to your own installs. The BUSCO lineage is set to `actinopterygii_odb12` (ray-finned fishes), so change that too if you don't work on fish.
+
+## Outputs
+
+Everything is in `results/`, as symlinks to the actual files, so you're not lost in the sea of hex-coded directories in `work/`.
+
+| Directory | Contents |
+|---|---|
+| `hifiasm/` | primary assembly, log |
+| `fcs/` | assembly without adapters and contaminants |
+| `yahs/` | final scaffolds, and `.hic` + `.assembly` files for manual curation in Juicebox |
+| `quast/` | contiguity (N50 and friends), after each step |
+| `busco/` | gene completeness, after each step |
+
+The scaffolding step never fails the run. If YaHS fails, it writes empty output files and the pipeline continues. Check `results/yahs` before using the output.
+
+## Only QUAST and BUSCO
+
+Use the `qbu` mode to get assembly metrics on an existing assembly. No config file needed, but you still have to give it an ID.
 
 ```shell
 nextflow run artorias111/simple-asm --mode qbu --outdir . --genome /path/to/assembly.fa --id asm-id
 ```
 
-#### Results
-Results are in the `work` directory, but you also have access to the symlinks of the actual files organized in the `results` directory, so you're not lost in the sea of hex-coded directories in `work`. 
+## Tools
 
+| Tool | Version | Does |
+|---|---|---|
+| [hifiasm](https://github.com/chhylp123/hifiasm) | 0.25 | assembly |
+| [NCBI FCS](https://github.com/ncbi/fcs) | 0.5.5 | adapter and contaminant removal |
+| [bwa-mem2](https://github.com/bwa-mem2/bwa-mem2) | 2.2.1 | Hi-C read mapping |
+| [samblaster](https://github.com/GregoryFaust/samblaster) | 0.1.26 | marks duplicates |
+| [SAMtools](https://github.com/samtools/samtools) | | BAM filtering |
+| [YaHS](https://github.com/c-zhou/yahs) | 1.2.2 | scaffolding |
+| [Juicer tools](https://github.com/aidenlab/juicer) | 2.20.00 | contact map |
+| [QUAST](https://github.com/ablab/quast) | 5.3.0 | contiguity |
+| [BUSCO](https://gitlab.com/ezlab/busco) | 5.8.3 | completeness |
 
-Note: the scaffolding step never fails the run. If YaHS fails, it writes empty output files and the pipeline continues. Check `results/yahs` before using the output.
+## License
 
-#### Tools used in the pipeline
-Versions are those used in the Polar2020 environments.
-- hifiasm v0.25 (https://github.com/chhylp123/hifiasm)
-- NCBI FCS-GX and FCS-adaptor v0.5.5 (https://github.com/ncbi/fcs)
-- bwa-mem2 v2.2.1 (https://github.com/bwa-mem2/bwa-mem2)
-- samblaster v0.1.26 (https://github.com/GregoryFaust/samblaster)
-- SAMtools (https://github.com/samtools/samtools)
-- YaHS v1.2.2 (https://github.com/c-zhou/yahs)
-- Juicer tools v2.20.00 (https://github.com/aidenlab/juicer)
-- QUAST v5.3.0 (https://github.com/ablab/quast)
-- BUSCO v5.8.3 (https://gitlab.com/ezlab/busco)
-
-#### License
 MIT, see `LICENSE`.
